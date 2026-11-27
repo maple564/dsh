@@ -1,8 +1,5 @@
-/data/
-node_modules/
-.env*
-*.credentials*
+/data/sessions/
+/data/requests/
+/data/demo/
 *.tmp
-*.log
-*.zip
-*.tgz
+*.lock

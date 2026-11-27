@@ -170,5 +170,9 @@ test('mapped selection opens a child Session and returns with a visible card and
   let tree = render(TreePanel);
   tree.children[0].props.onClick();
   tree = render(TreePanel);
-  assert.match(JSON.stringify(tree), /支线 · 进行中/);
+  // The tree lists the branch by its question and shows the paused status;
+  // the older "支线 · 进行中" label belonged to an earlier panel layout.
+  const treeText = JSON.stringify(tree);
+  assert.match(treeText, /"cs-node-title".*?"核心思想"/);
+  assert.match(treeText, /"cs-node-status".*?"已暂停"/);
 });

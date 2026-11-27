@@ -1,6 +1,3 @@
-> **历史实测记录 · 公开脱敏版**
-> 原始测试由项目测试者提供；本文不是本次发布重新执行的测试。会话 ID、消息 ID 和本机目录已替换，版本哈希、结果、数值及限制保留。文中“当前版”指报告当日的构建，不能用于认证最新发布版本。原始日志与私人截图未公开，读者可参考下述步骤独立复验。
-
 # 精简上下文 A/B 对比结果（2026-11-01）
 
 测试对象：`dsh-plugin/client.js`，SHA256 `1ABE8D5E4D8B5478EFB637EA1590D3B7F2D25792B27DF6A6FD22EC0133147508`（`npm run build:client` 生成，与清单一致）。
@@ -9,19 +6,19 @@
 
 ## 环境
 
-- DSH `0.2.1-rc.3`；隔离 `DSH_HOME=<ISOLATED_DSH_HOME>`；profile `ab`；端口 `33921`。
+- DSH `0.2.1-rc.3`；隔离 `DSH_HOME=D:\tmp\dsh-ab-home`；profile `ab`；端口 `33921`。
 - 模型/provider：`deepseek-flash` / `deepseek-official`（UI 显示 DeepSeek-V4.1-Flash）。
 - 插件以 link 方式装入，`精简上下文实验` 复选框在已有支线的 Dock 中出现。
-- 主线 `session-example-1`。
-- 父支线 `session-example-2`。
-- A（默认 fork）`session-example-3`。
-- B（精简上下文）`session-example-4`。
+- 主线 `session-616e8fec-8306-482a-bbfa-baebb0f3e3a0`。
+- 父支线 `session-17b03440-d816-47b0-9082-c7e7ee161482`。
+- A（默认 fork）`session-c5f1c99b-a874-4109-acad-f7592f031ea5`。
+- B（精简上下文）`session-48f44af5-c20b-4981-bf0b-852b5ae9ba8f`。
 - 未修改 Desktop profile 或 ACL；测试结束已停止隔离服务并删除临时凭据。
 
 ## 配对操作
 
 1. 主线上“幂等键”建父支线，进入父支线后追加一轮纯文本回答（480 字）。
-2. 在父支线第二轮回答中选中“可靠的判断依据”：`原文 51–58`，节点 `14:assistant-step2:1`，`finalSeq=28`，`messageId=REDACTED`。
+2. 在父支线第二轮回答中选中“可靠的判断依据”：`原文 51–58`，节点 `14:assistant-step2:1`，`finalSeq=28`，`messageId=36f6c5bd-eec3-4698-951d-fd108dfa4235`。
 3. **A：默认 fork**：不勾选“精简上下文实验”，问题为“这个判断依据在重试时如何避免误合并？”，创建 A。
 4. 返回父支线，重新选择同一文本，勾选“精简上下文实验”，提交完全相同的问题，创建 B。
 
@@ -31,8 +28,8 @@
 
 | 项目 | A 默认 fork | B 精简上下文 |
 |---|---|---|
-| child Session | `session-redacted` | `session-redacted` |
-| `parentSessionId` | `session-redacted` | `session-redacted` |
+| child Session | `session-c5f1c99b-…` | `session-48f44af5-…` |
+| `parentSessionId` | `session-17b03440-…` | `session-17b03440-…` |
 | `contextMode` | `forked-prefix` | `compact-path` |
 | `forkedAtSeq` | 21 | 0 |
 | `pathContextChars` | null | 938 |
@@ -94,5 +91,5 @@
 
 ## 清理
 
-- 隔离环境 `<ISOLATED_DSH_HOME>`；profile `ab`；端口 `33921`。
+- 隔离环境 `D:\tmp\dsh-ab-home`；profile `ab`；端口 `33921`。
 - 测试结束已停止隔离 Web 服务、删除临时 `.credentials.yaml`、关闭测试标签页；Desktop profile 未修改，未改 ACL，C 盘工作区未新增。

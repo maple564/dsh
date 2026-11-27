@@ -1,0 +1,133 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1440" height="900" viewBox="0 0 1440 900" role="img" aria-labelledby="title desc">
+  <title id="title">Conversation Structure 预期聊天界面示意</title>
+  <desc id="desc">左侧是可以展开和收纳的对话结构树，右侧是主线聊天。原回答中的幂等键被高亮，下面展开了一条可折叠的支线卡片，卡片显示追问、回答和带回结论。</desc>
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#07121d"/>
+      <stop offset="1" stop-color="#102637"/>
+    </linearGradient>
+    <linearGradient id="card" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#173840"/>
+      <stop offset="1" stop-color="#132b38"/>
+    </linearGradient>
+    <filter id="shadow" x="-10%" y="-10%" width="120%" height="130%">
+      <feDropShadow dx="0" dy="14" stdDeviation="18" flood-color="#02070b" flood-opacity=".4"/>
+    </filter>
+    <style>
+      text { font-family: "Microsoft YaHei", "Noto Sans CJK SC", "PingFang SC", sans-serif; }
+      .h1 { font-size: 28px; font-weight: 700; fill: #eff8fb; }
+      .h2 { font-size: 18px; font-weight: 700; fill: #edf5f8; }
+      .body { font-size: 15px; fill: #d6e7ed; }
+      .muted { font-size: 13px; fill: #92aebb; }
+      .small { font-size: 12px; fill: #8fb1bc; }
+      .teal { fill: #77e0c7; }
+      .line { stroke: #365665; stroke-width: 1.5; }
+    </style>
+  </defs>
+
+  <rect width="1440" height="900" fill="url(#bg)"/>
+  <circle cx="1290" cy="100" r="210" fill="#1e5b69" opacity=".13"/>
+  <circle cx="110" cy="830" r="250" fill="#288468" opacity=".08"/>
+
+  <text x="72" y="46" class="h1">从一个片段钻进去，再回到原来的聊天位置</text>
+  <text x="73" y="72" class="muted">Conversation Structure · 预期交互示意</text>
+  <rect x="1154" y="27" width="215" height="36" rx="18" fill="#334333" stroke="#607d53"/>
+  <text x="1261" y="50" text-anchor="middle" font-size="12" font-weight="700" fill="#dff1b9">设计图 · DSH 尚未实现</text>
+
+  <rect x="70" y="100" width="1300" height="730" rx="20" fill="#0d1b28" stroke="#31505e" filter="url(#shadow)"/>
+  <rect x="70" y="100" width="1300" height="62" rx="20" fill="#122535"/>
+  <rect x="70" y="143" width="1300" height="19" fill="#122535"/>
+  <line x1="70" y1="162" x2="1370" y2="162" class="line"/>
+  <circle cx="101" cy="131" r="6" fill="#e98b83"/>
+  <circle cx="123" cy="131" r="6" fill="#e6bf69"/>
+  <circle cx="145" cy="131" r="6" fill="#77c7a7"/>
+  <text x="184" y="137" font-size="15" font-weight="700" fill="#d8edf2">对话结构 · REST API 设计</text>
+  <rect x="1180" y="117" width="145" height="29" rx="14" fill="#1e3d48"/>
+  <text x="1252" y="136" text-anchor="middle" font-size="12" fill="#8ed9c8">当前视图：主线</text>
+
+  <!-- Expandable conversation tree -->
+  <rect x="70" y="162" width="300" height="668" fill="#101f2d"/>
+  <line x1="370" y1="162" x2="370" y2="830" class="line"/>
+  <text x="94" y="202" font-size="13" font-weight="700" fill="#83aeba" letter-spacing="2">对话结构树</text>
+  <rect x="94" y="218" width="108" height="29" rx="8" fill="#203948" stroke="#3d6070"/>
+  <text x="148" y="237" text-anchor="middle" class="small">全部展开</text>
+  <rect x="211" y="218" width="108" height="29" rx="8" fill="#203948" stroke="#3d6070"/>
+  <text x="265" y="237" text-anchor="middle" class="small">全部收起</text>
+
+  <rect x="90" y="265" width="258" height="56" rx="10" fill="#193444"/>
+  <text x="105" y="298" font-size="17" fill="#8dd9ca">⌄</text>
+  <text x="133" y="288" font-size="15" font-weight="700" fill="#eef6f7">主线 · REST API 设计</text>
+  <text x="133" y="308" class="small">创建订单、重试与分页</text>
+  <path d="M113 322 V498" fill="none" stroke="#466e77" stroke-width="2"/>
+  <path d="M113 357 H129 M113 433 H129 M113 498 H129" fill="none" stroke="#466e77" stroke-width="2"/>
+
+  <rect x="126" y="334" width="222" height="73" rx="11" fill="#1d514e" stroke="#5dc4ad" stroke-width="1.5"/>
+  <rect x="126" y="334" width="4" height="73" rx="2" fill="#6ce0be"/>
+  <text x="141" y="361" font-size="16" fill="#8ff0d4">⌄</text>
+  <text x="169" y="361" font-size="15" font-weight="700" fill="#effbf6">幂等键</text>
+  <text x="169" y="385" class="small" fill="#b6e4d3">已解决 · 结论已带回</text>
+  <path d="M152 408 V448 M152 447 H167" fill="none" stroke="#4e9d91" stroke-width="1.6"/>
+  <rect x="164" y="419" width="184" height="48" rx="9" fill="#17303a" stroke="#315665"/>
+  <text x="177" y="449" font-size="13" fill="#b7d4dc">› 请求指纹 · 已暂停</text>
+
+  <rect x="126" y="480" width="222" height="58" rx="10" fill="#172d3c" stroke="#315464"/>
+  <text x="141" y="514" font-size="16" fill="#83bec7">›</text>
+  <text x="169" y="504" font-size="15" fill="#d6e9ee">游标分页</text>
+  <text x="169" y="524" class="small">平行支线 · 已暂停</text>
+
+  <line x1="94" y1="568" x2="344" y2="568" stroke="#31505e"/>
+  <text x="95" y="596" class="muted">点击节点：在聊天区阅读完整支线</text>
+  <text x="95" y="621" class="muted">点击箭头：展开或收起问答及子树</text>
+  <text x="95" y="646" class="muted">平行支线彼此独立，不混入上下文</text>
+
+  <!-- Main chat -->
+  <text x="408" y="199" class="muted">当前位置  /  主线  /  创建订单接口</text>
+  <rect x="716" y="217" width="607" height="58" rx="15" fill="#233846" stroke="#3f5d6a"/>
+  <text x="737" y="241" class="small">你</text>
+  <text x="737" y="262" class="body">创建订单接口遇到网络重试，怎样避免重复创建？</text>
+
+  <rect x="403" y="298" width="920" height="190" rx="16" fill="#142a38" stroke="#345565"/>
+  <text x="425" y="326" font-size="12" font-weight="700" fill="#79cbbd" letter-spacing="2">AI 回答</text>
+  <text x="425" y="359" class="body">客户端提交创建订单请求时，应为同一次业务操作生成一个</text>
+  <rect x="423" y="370" width="75" height="27" rx="5" fill="#2f796f"/>
+  <text x="425" y="390" font-size="15" font-weight="700" fill="#f0fff8">幂等键</text>
+  <text x="504" y="390" class="body">（Idempotency-Key）。服务端保存它与首次处理结果。</text>
+  <text x="425" y="421" class="body">重复收到同一请求时返回原结果，避免创建两笔订单。</text>
+  <text x="425" y="451" class="body">分页可以另用游标处理，与幂等逻辑分开讨论。</text>
+  <rect x="1091" y="307" width="207" height="26" rx="13" fill="#234946"/>
+  <text x="1194" y="325" text-anchor="middle" font-size="11" fill="#98e7cf">返回后定位并短暂高亮</text>
+
+  <path d="M462 398 V506 H480" fill="none" stroke="#60c9b4" stroke-width="2"/>
+  <circle cx="462" cy="398" r="3.5" fill="#72e4c6"/>
+
+  <!-- In-message branch card -->
+  <rect x="480" y="505" width="843" height="236" rx="15" fill="url(#card)" stroke="#4c938e" stroke-width="1.5"/>
+  <rect x="480" y="505" width="843" height="55" rx="15" fill="#1c4949"/>
+  <rect x="480" y="545" width="843" height="15" fill="#1c4949"/>
+  <text x="501" y="538" font-size="18" fill="#a7f5d9">⌄</text>
+  <text x="528" y="537" font-size="15" font-weight="700" fill="#f2fcf6">支线：为什么重试需要幂等键？</text>
+  <rect x="1074" y="518" width="91" height="27" rx="13" fill="#2d665c"/>
+  <text x="1119" y="536" text-anchor="middle" font-size="12" fill="#ddf9e6">已解决</text>
+  <text x="1192" y="537" font-size="12" fill="#b3d8d2">收起 ⌃</text>
+
+  <text x="504" y="586" font-size="12" font-weight="700" fill="#77d9c0">追问</text>
+  <text x="560" y="586" font-size="14" fill="#e1eff0">如果第一次请求已成功，客户端为什么还会重试？</text>
+  <text x="504" y="617" font-size="12" font-weight="700" fill="#77d9c0">回答</text>
+  <text x="560" y="617" font-size="14" fill="#e1eff0">网络超时会让客户端不知道结果；重试时复用同一键，</text>
+  <text x="560" y="640" font-size="14" fill="#e1eff0">服务端便能找回第一次的处理记录。</text>
+  <rect x="501" y="659" width="632" height="52" rx="9" fill="#254f4d"/>
+  <text x="518" y="681" font-size="12" font-weight="700" fill="#9cebd0">带回主线的结论</text>
+  <text x="518" y="701" font-size="13" fill="#effcf2">同一次操作使用同一个幂等键，返回首次处理结果。</text>
+  <rect x="1167" y="668" width="132" height="32" rx="8" fill="#2c776c"/>
+  <text x="1233" y="689" text-anchor="middle" font-size="12" font-weight="700" fill="#f1fff9">查看完整支线 ↗</text>
+
+  <rect x="403" y="758" width="920" height="52" rx="12" fill="#102330" stroke="#3a5864"/>
+  <text x="426" y="790" font-size="14" fill="#789aa7">回到原处后，继续主线对话…</text>
+  <rect x="1252" y="769" width="58" height="30" rx="9" fill="#2d7268"/>
+  <text x="1281" y="789" text-anchor="middle" font-size="12" fill="#edfdf5">发送</text>
+
+  <text x="76" y="865" font-size="13" fill="#bbd4dc">① 选中回答片段开支线</text>
+  <text x="352" y="865" font-size="13" fill="#bbd4dc">② 支线里独立追问</text>
+  <text x="607" y="865" font-size="13" fill="#bbd4dc">③ 收成原文卡片与树节点</text>
+  <text x="985" y="865" font-size="13" fill="#bbd4dc">④ 返回原来的阅读位置</text>
+</svg>

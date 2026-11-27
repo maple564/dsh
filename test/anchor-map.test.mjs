@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { fingerprintText, resolveRawAnchor } from '../lib/anchor-map.mjs';
+import { fingerprintText, resolveRawAnchor, sourceRangeToRendered } from '../lib/anchor-map.mjs';
 
 function input(renderedText, sourceText, start, end, overrides = {}) {
   const sourceRef = { sessionId: 'session-test', nodeKey: '14:assistant-step1:1',
@@ -90,4 +90,57 @@ test('rejects stale or inconsistent rendered candidates', () => {
     digest: 'bad' } }).code, 'RENDERED_STALE');
   assert.equal(resolveRawAnchor({ ...original, candidate: { ...original.candidate,
     start: -1 } }).code, 'INVALID_CANDIDATE');
+});
+
+test('reverse-maps a stored raw range onto the same rendered characters', () => {
+  const source = '前文 **核心** 后文';
+  assert.deepEqual(sourceRangeToRendered({ sourceText: source, start: 5, end: 7 }),
+    { status: 'mapped', renderedStart: 3, renderedEnd: 5, renderedText: '核心' });
+
+  // Round trip: forward mapping a rendered selection, then reversing it, lands
+  // back on the same rendered range.
+  const rendered = '前文 核心 后文';
+  const resolved = resolveRawAnchor(input(rendered, source, 3, 5));
+  const back = sourceRangeToRendered({ sourceText: source,
+    start: resolved.anchorStart, end: resolved.anchorEnd });
+  assert.equal(back.status, 'mapped');
+  assert.deepEqual([back.renderedStart, back.renderedEnd], [3, 5]);
+});
+
+test('reverse mapping keeps headings, lists, code and paragraph breaks aligned', () => {
+  const source = '# 二分查找\n\n- **二分查找**\n\n```python\nbinary_search\n```\n\n再用 binary_search';
+  const rendered = '二分查找\n\n二分查找\n\nbinary_search\n\n再用 binary_search';
+  const heading = sourceRangeToRendered({ sourceText: source, start: 2, end: 6 });
+  assert.deepEqual([heading.renderedStart, heading.renderedText], [0, '二分查找']);
+  const boldStart = source.indexOf('**二分查找**') + 2;
+  const bullet = sourceRangeToRendered({ sourceText: source, start: boldStart, end: boldStart + 4 });
+  assert.equal(bullet.renderedStart, rendered.indexOf('二分查找', 1));
+  const codeStart = source.indexOf('binary_search');
+  const code = sourceRangeToRendered({ sourceText: source, start: codeStart, end: codeStart + 13 });
+  assert.equal(code.renderedStart, rendered.indexOf('binary_search'));
+
+  const paragraph = sourceRangeToRendered({ sourceText: 'a\n\nb', start: 0, end: 4 });
+  assert.deepEqual([paragraph.renderedStart, paragraph.renderedEnd, paragraph.renderedText],
+    [0, 4, 'a\n\nb']);
+});
+
+test('reverse mapping refuses syntax, hidden destinations and invalid ranges', () => {
+  const bold = '**核心**思想';
+  assert.equal(sourceRangeToRendered({ sourceText: bold, start: 0, end: 2 }).code,
+    'SOURCE_NOT_FOUND');
+  assert.equal(sourceRangeToRendered({ sourceText: bold, start: 2, end: 6 }).code,
+    'SOURCE_NOT_FOUND');
+  const link = '[查看](https://x/核心) 核心';
+  assert.equal(sourceRangeToRendered({ sourceText: link,
+    start: link.indexOf('https'), end: link.indexOf('https') + 5 }).code, 'SOURCE_NOT_FOUND');
+  assert.equal(sourceRangeToRendered({ sourceText: '```py\nx\n```', start: 0, end: 3 }).code,
+    'SOURCE_NOT_FOUND');
+  assert.equal(sourceRangeToRendered({ sourceText: '核心', start: 0, end: 3 }).code,
+    'INVALID_RANGE');
+  assert.equal(sourceRangeToRendered({ sourceText: '核心', start: 1, end: 1 }).code,
+    'INVALID_RANGE');
+  assert.equal(sourceRangeToRendered({ sourceText: 1, start: 0, end: 1 }).code,
+    'INVALID_RANGE');
+  assert.equal(sourceRangeToRendered({ sourceText: '可见 <b>核心</b>',
+    start: 0, end: 2 }).code, 'SOURCE_PROJECTION_UNSUPPORTED');
 });

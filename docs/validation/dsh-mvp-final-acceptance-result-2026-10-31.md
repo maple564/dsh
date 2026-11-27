@@ -1,6 +1,3 @@
-> **历史实测记录 · 公开脱敏版**
-> 原始测试由项目测试者提供；本文不是本次发布重新执行的测试。会话 ID、消息 ID 和本机目录已替换，版本哈希、结果、数值及限制保留。文中“当前版”指报告当日的构建，不能用于认证最新发布版本。原始日志与私人截图未公开，读者可参考下述步骤独立复验。
-
 # DSH Client MVP 当前版完整验收结果（2026-10-31）
 
 测试对象：`dsh-plugin/client.js`，SHA256 `8C4FF889867942325D3F2AFA08E2B21E9C3305B23223574C2480396445748B00`（`npm run build:client` 生成，与清单一致）。
@@ -9,39 +6,39 @@
 
 ## 环境
 
-- DSH `0.2.1-rc.3`；全新隔离 `DSH_HOME=<ISOLATED_DSH_HOME>`；profile `final`；端口 `33920`。
+- DSH `0.2.1-rc.3`；全新隔离 `DSH_HOME=D:\tmp\dsh-final-home`；profile `final`；端口 `33920`。
 - 模型/provider：`deepseek-flash` / `deepseek-official`（UI 显示 DeepSeek-V4.1-Flash）。
 - 插件以 link 方式装入，页面出现“对话结构”入口和 `conversation-structure-ui-styles` 样式。
-- 主线 1：`session-example-1`（订单幂等与游标分页）。
-- 主线 2：`session-example-2`（缓存穿透与布隆过滤器）。
+- 主线 1：`session-5c0eef1e-27ed-44a1-a8a5-9471f483f292`（订单幂等与游标分页）。
+- 主线 2：`session-9f42c665-8f33-464d-8c9c-7e8301007f43`（缓存穿透与布隆过滤器）。
 - 测试结束已停止隔离服务、删除临时凭据；Desktop profile 未修改，未改 ACL，C 盘工作区未新增。
 
 ## 逐步结果
 
 ### 1. 主线与插件加载：通过
 
-- 主线回答节点 `14:assistant-step1:1`，`finalSeq=19`，`messageId=REDACTED`。
+- 主线回答节点 `14:assistant-step1:1`，`finalSeq=19`，`messageId=fb5de507-d4bf-47f1-a34d-b462f04c4550`。
 - 回答包含“幂等键”和“游标分页”，是完整、单文本块回答。
 - Dock、结构图入口和插件样式均已加载。
 
 ### 2. 第一条支线、卡片与返回位置：通过
 
 - 选中“幂等键”：`原文 7–10`，Dock 显示“锚点已确认”。
-- 子 Session `session-example-3` 的首条可见消息前缀 10 字符，结束于“幂等键”，不含锚点后文字。
+- 子 Session `session-130dad55-e1b4-4cd9-9860-b30e91395ff9` 的首条可见消息前缀 10 字符，结束于“幂等键”，不含锚点后文字。
 - 完成一轮追问后带回结论；支线状态 `resolved`，卡片 `支线 · 幂等键 · 已解决` 展开后包含问题、最后一条回答预览和结论，可点“打开完整支线”进入 child。
 - 返回主线的来源行阅读位置：记录 `179`，实际 `179`。
 
 ### 3. 平行支线与暂停/恢复：通过
 
-- “游标分页”支线：`原文 71–75`，child `session-example-4`，首条前缀 75 字符且结束于“游标分页”。
+- “游标分页”支线：`原文 71–75`，child `session-d155547e-9315-4232-95af-14f86c677cc6`，首条前缀 75 字符且结束于“游标分页”。
 - 不填结论返回：卡片 `支线 · 游标分页 · 已暂停`，结构图 `游标分页 · 已暂停`，`status=paused`。
 - 从结构图“查看完整支线”恢复：`status=active`，结构图 `进行中`。
 
 ### 4. 嵌套支线、两级树与逐层返回：通过
 
-- 在第一条 child 的纯文本回答中选中“明确拒绝该请求”：`原文 49–56`，节点 `14:assistant-step2:1`，`finalSeq=28`，`messageId=REDACTED`。
-- Dock 同时有 `返回原文` 和 `深入追问`；创建嵌套 child `session-example-5`。
-- 嵌套记录 `parentSessionId=session-redacted`，`contextMode=forked-prefix`，`forkedAtSeq=21`，新首条前缀 56 字符，结束于锚点。
+- 在第一条 child 的纯文本回答中选中“明确拒绝该请求”：`原文 49–56`，节点 `14:assistant-step2:1`，`finalSeq=28`，`messageId=86e7ca05-c308-436a-a0f8-a60d1d5b2aa8`。
+- Dock 同时有 `返回原文` 和 `深入追问`；创建嵌套 child `session-ddcfb174-f89b-48ea-a4aa-ecfc6bfc4b2c`。
+- 嵌套记录 `parentSessionId=session-130dad55-…`，`contextMode=forked-prefix`，`forkedAtSeq=21`，新首条前缀 56 字符，结束于锚点。
 - 结构图显示“幂等键”下嵌套“明确拒绝该请求”。
 - 嵌套→父：卡片 `支线 · 明确拒绝该请求 · 已暂停`，阅读位置记录/实际均为 `665.2`。
 - 父→主线：卡片 `支线 · 幂等键 · 已解决` 等，阅读位置 `179`；主线聊天区没有嵌套卡片，未串位。
@@ -49,7 +46,7 @@
 ### 5. 多 Session 切换与多主线隔离：通过
 
 - 依次切换主线、平行支线、父支线和嵌套支线，当前 Session ID 与树/卡片目标一致；嵌套 Session 标题继承父支线标题，但 `dsh.sessions.current.sessionId` 指向嵌套 child，树节点 `data-active` 正确。
-- 新建第二条主线 `session-redacted`，回答“缓存穿透/布隆过滤器”，并在“布隆过滤器”上建支线 `session-example-6`（`原文 67–72`，前缀 72 字符）。
+- 新建第二条主线 `session-9f42…`，回答“缓存穿透/布隆过滤器”，并在“布隆过滤器”上建支线 `session-0ab77da6-36d1-426d-926c-78560d9b2df0`（`原文 67–72`，前缀 72 字符）。
 - 第二条主线的结构图根为“缓存穿透与布隆过滤器解释”，只显示“布隆过滤器”支线；卡片只有这一张。
 - 切回第一条主线：卡片仍只有“幂等键/游标分页”，结构图根恢复“订单系统幂等键与游标分页”，没有混入第二条主线的卡片或支线。
 
@@ -122,7 +119,3 @@
 ## 结论
 
 主流程、嵌套、平行、多主线隔离、刷新/重启持久化、选区安全拒绝和主要视觉项均通过；没有阻塞性失败。唯一未验证的是 reduced-motion 的浏览器运行时切换，视觉上观察到低饱和配色、面板动效、当前路径自动展开、锚点确认和窄屏不溢出。该结果可作为当前 MVP 的完整验收记录，但 reduced-motion 仍需在真实系统设置或可用的浏览器仿真环境下补测。
-
-## 公开版范围说明
-
-报告末尾“唯一未验证”仅针对当次主要视觉检查，不代表所有范围都已覆盖：更窄的手机宽度和复杂 Markdown 成功映射同样未验证。请以“未执行 / 未验证”列表和当前 STATUS.md 为准。

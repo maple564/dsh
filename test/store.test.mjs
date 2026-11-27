@@ -8,11 +8,13 @@ import { createStore, StoreError } from '../lib/store.mjs';
 async function withStore(run) {
   const dataDir = await mkdtemp(path.join(os.tmpdir(), 'conversation-structure-'));
   try {
-    await run(createStore({ dataDir }));
+    await run(createStore({ dataDir }), dataDir);
   } finally {
     await rm(dataDir, { recursive: true, force: true });
   }
 }
+
+const rejectsWith = (code) => (error) => error instanceof StoreError && error.code === code;
 
 const lessonText = `# 牛顿法求根
 
@@ -268,3 +270,124 @@ test('a branch cannot anchor to another branch or session and resolved branches 
     assert.equal((await store.getSession(first.id)).path.at(-1).status, 'active');
   });
 });
+
+test('a mark keeps exact offsets, derived text and paragraph, and reloads from disk', async () => {
+  await withStore(async (store, dataDir) => {
+    const session = await store.start({ title: '牛顿法', question: '讲讲牛顿法', answer: lessonText });
+    const snapshot = await store.getSession(session.id);
+    const source = snapshot.sources[0];
+    const phrase = '一阶泰勒展开';
+    const anchorStart = source.text.indexOf(phrase);
+
+    const created = await store.mark({ sessionId: session.id, sourceId: source.id,
+      anchorStart, anchorEnd: anchorStart + phrase.length, note: '  为什么是一阶？  ',
+      expectedRevision: snapshot.session.revision });
+    assert.equal(created.revision, snapshot.session.revision + 1);
+    assert.equal(created.mark.text, phrase);
+    assert.equal(created.mark.nodeId, 'root');
+    assert.equal(created.mark.note, '为什么是一阶？');
+    assert.match(created.mark.paragraph, /在当前点附近用一阶泰勒展开近似函数/);
+
+    // Refresh or restart: a second store instance reads the same offsets.
+    const reopened = createStore({ dataDir });
+    const rows = await reopened.marks({ sessionId: session.id });
+    assert.equal(rows.length, 1);
+    assert.deepEqual([rows[0].anchorStart, rows[0].anchorEnd],
+      [anchorStart, anchorStart + phrase.length]);
+    assert.equal((await reopened.getSession(session.id)).marks.length, 1);
+    assert.equal((await reopened.marks({ sessionId: session.id, nodeId: 'root' })).length, 1);
+    assert.equal((await reopened.marks({ sessionId: session.id, nodeId: 'missing' })).length, 0);
+  });
+});
+
+test('identical text in two places stays two independent marks', async () => {
+  await withStore(async (store) => {
+    const answer = '截断误差 来自近似。舍入误差 来自近似。';
+    const session = await store.start({ title: '误差', question: '讲解误差', answer });
+    const source = (await store.getSession(session.id)).sources[0];
+    const first = source.text.indexOf('来自近似');
+    const second = source.text.indexOf('来自近似', first + 1);
+    assert.ok(second > first);
+
+    const one = await store.mark({ sessionId: session.id, sourceId: source.id,
+      anchorStart: first, anchorEnd: first + 4, expectedRevision: 0 });
+    const two = await store.mark({ sessionId: session.id, sourceId: source.id,
+      anchorStart: second, anchorEnd: second + 4, expectedRevision: one.revision });
+    assert.equal(two.revision, 2);
+
+    const rows = await store.marks({ sessionId: session.id });
+    assert.deepEqual(rows.map((row) => row.anchorStart).sort((a, b) => a - b), [first, second]);
+    assert.equal(rows.every((row) => row.text === '来自近似'), true);
+  });
+});
+
+test('marks reject bad ranges, blanks, overlaps and stale sources without bumping revision', async () => {
+  await withStore(async (store) => {
+    const session = await store.start({ title: '牛顿法', question: '讲讲牛顿法', answer: lessonText });
+    const snapshot = await store.getSession(session.id);
+    const source = snapshot.sources[0];
+    const base = { sessionId: session.id, sourceId: source.id, expectedRevision: 0 };
+
+    await assert.rejects(store.mark({ ...base, anchorStart: 0, anchorEnd: source.text.length + 1 }),
+      rejectsWith('ANCHOR_RANGE_INVALID'));
+    await assert.rejects(store.mark({ ...base, anchorStart: 3, anchorEnd: 3 }),
+      rejectsWith('ANCHOR_RANGE_INVALID'));
+    const blank = source.text.indexOf('\n\n');
+    await assert.rejects(store.mark({ ...base, anchorStart: blank, anchorEnd: blank + 2 }),
+      rejectsWith('ANCHOR_EMPTY'));
+    await assert.rejects(store.mark({ ...base, sourceId: 'missing-source',
+      anchorStart: 0, anchorEnd: 1 }), rejectsWith('SOURCE_NOT_FOUND'));
+    await assert.rejects(store.mark({ ...base, anchorStart: 0.5, anchorEnd: 2 }),
+      rejectsWith('ANCHOR_OFFSET_INVALID'));
+
+    const first = source.text.indexOf('一阶泰勒展开');
+    const created = await store.mark({ ...base, anchorStart: first,
+      anchorEnd: first + 6 });
+    const inside = source.text.indexOf('泰勒');
+    await assert.rejects(store.mark({ ...base, expectedRevision: created.revision,
+      anchorStart: inside, anchorEnd: inside + 2 }), rejectsWith('MARK_OVERLAP'));
+
+    const after = await store.getSession(session.id);
+    assert.equal(after.marks.length, 1);
+    assert.equal(created.revision, 1);
+    assert.equal(after.session.revision, 1);
+
+    await assert.rejects(store.unmark({ sessionId: session.id, markId: created.mark.id,
+      expectedRevision: 0 }), rejectsWith('REVISION_CONFLICT'));
+    await assert.rejects(store.unmark({ sessionId: session.id, markId: 'missing-mark',
+      expectedRevision: 1 }), rejectsWith('MARK_NOT_FOUND'));
+    const removed = await store.unmark({ sessionId: session.id, markId: created.mark.id,
+      expectedRevision: 1 });
+    assert.equal(removed.revision, 2);
+    assert.equal((await store.getSession(session.id)).marks.length, 0);
+  });
+});
+
+test('a branch opened from a mark reuses the exact anchor offsets', async () => {
+  await withStore(async (store) => {
+    const session = await store.start({ title: '牛顿法', question: '讲讲牛顿法', answer: lessonText });
+    const snapshot = await store.getSession(session.id);
+    const source = snapshot.sources[0];
+    const phrase = '一阶泰勒展开';
+    const anchorStart = source.text.indexOf(phrase);
+    const { mark } = await store.mark({ sessionId: session.id, sourceId: source.id,
+      anchorStart, anchorEnd: anchorStart + phrase.length, expectedRevision: 0 });
+
+    const entered = await store.enterBranch({ sessionId: session.id, sourceId: source.id,
+      anchor: mark.text, anchorStart: mark.anchorStart, question: '为什么是一阶？',
+      answer: '因为截断项是二阶。', expectedRevision: 1 });
+    assert.equal(entered.branch.anchor.start, mark.anchorStart);
+    assert.equal(entered.branch.anchor.end, mark.anchorEnd);
+    assert.equal(entered.branch.anchor.text, mark.text);
+
+    // The parent answer is an ancestor on the active path, so it stays
+    // selectable: a second, non-overlapping range is accepted and keeps
+    // pointing at the parent node.
+    const later = source.text.indexOf('收敛条件');
+    const second = await store.mark({ sessionId: session.id, sourceId: source.id,
+      anchorStart: later, anchorEnd: later + 4, expectedRevision: 2 });
+    assert.equal(second.mark.nodeId, 'root');
+    assert.equal((await store.marks({ sessionId: session.id, nodeId: 'root' })).length, 2);
+  });
+});
+

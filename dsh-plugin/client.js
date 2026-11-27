@@ -147,6 +147,39 @@ function projectSource(source) {
     offsets: offsets.slice(first, last) };
 }
 
+// The reverse direction: a stored raw offset range must land on one contiguous
+// run of rendered characters. Markdown syntax characters, hidden link
+// destinations and trimmed newlines are not visible, so they reject here and
+// the UI draws nothing instead of a highlight over half a sentence.
+function renderedIndexFor(offsets, target) {
+  let low = 0;
+  let high = offsets.length;
+  while (low < high) {
+    const middle = (low + high) >> 1;
+    if (offsets[middle] < target) low = middle + 1;
+    else high = middle;
+  }
+  return low;
+}
+
+function sourceRangeToRendered({ sourceText, start, end } = {}) {
+  if (typeof sourceText !== 'string' || !Number.isSafeInteger(start) ||
+      !Number.isSafeInteger(end) || start < 0 || end <= start || end > sourceText.length) {
+    return reject('INVALID_RANGE');
+  }
+  const projected = projectSource(sourceText);
+  if (!projected) return reject('SOURCE_PROJECTION_UNSUPPORTED');
+  const index = renderedIndexFor(projected.offsets, start);
+  if (projected.offsets[index] !== start) return reject('SOURCE_NOT_FOUND');
+  const length = end - start;
+  if (index + length > projected.offsets.length) return reject('SOURCE_NOT_FOUND');
+  for (let i = 0; i < length; i += 1) {
+    if (projected.offsets[index + i] !== start + i) return reject('SOURCE_NOT_FOUND');
+  }
+  return { status: 'mapped', renderedStart: index, renderedEnd: index + length,
+    renderedText: projected.text.slice(index, index + length) };
+}
+
 function resolveRawAnchor({ candidate, renderedText, sourceText, sourceRef } = {}) {
   if (typeof renderedText !== 'string' || typeof sourceText !== 'string' ||
       candidate?.status !== 'candidate' || typeof candidate.quote !== 'string' ||
@@ -189,43 +222,63 @@ function resolveRawAnchor({ candidate, renderedText, sourceText, sourceRef } = {
     const STYLE_ID = 'conversation-structure-ui-styles';
     const UI_STYLES = `
       .cs-ui {
-        --cs-panel: rgba(23, 28, 36, .97); --cs-card: #1d242e; --cs-card-active: #242d38;
-        --cs-border: #35404e; --cs-border-soft: #2b3440; --cs-text: #e7e9ed;
-        --cs-muted: #a2aab5; --cs-accent: #9bb8ad; --cs-accent-strong: #b2d0c3;
-        --cs-accent-wash: rgba(155, 184, 173, .12); --cs-danger: #e0a38e;
+        --cs-panel: #222221; --cs-card: #2a2a28; --cs-card-active: #36322e;
+        --cs-border: #44433e; --cs-border-soft: #393935; --cs-text: #eeede7;
+        --cs-muted: #b7b5ab; --cs-accent: #cfaa7a; --cs-accent-strong: #dfbf93;
+        --cs-accent-wash: rgba(207, 170, 122, .16); --cs-danger: #e0a38e;
         color: var(--cs-text); font-family: inherit;
       }
       .cs-ui button, .cs-ui input { font: inherit; }
       .cs-field {
-        background: #171c23; color: var(--cs-text); border: 1px solid var(--cs-border);
+        background: #1e1e1c; color: var(--cs-text); border: 1px solid var(--cs-border);
         border-radius: 8px; padding: 8px 10px; transition: border-color .16s, box-shadow .16s;
       }
-      .cs-field::placeholder { color: #87919e; }
+      .cs-field::placeholder { color: #a8a69e; }
       .cs-field:focus { outline: none; border-color: var(--cs-accent); box-shadow: 0 0 0 3px var(--cs-accent-wash); }
       .cs-button {
-        background: #34443f; color: #e6eee9; border: 1px solid #50635b; border-radius: 8px;
+        background: #38352f; color: #efebe3; border: 1px solid #5d5850; border-radius: 8px;
         padding: 7px 11px; cursor: pointer; transition: background .16s, border-color .16s, transform .16s;
       }
-      .cs-button:hover { background: #40534b; border-color: #73877d; transform: translateY(-1px); }
+      .cs-button:hover { background: #43403a; border-color: #858075;  }
       .cs-button:active { transform: translateY(0); }
       .cs-button:disabled { opacity: .5; cursor: default; transform: none; }
-      .cs-button--quiet { background: #252c35; border-color: var(--cs-border); color: #c6cbd2; }
+      .cs-button--quiet { background: #31312f; border-color: var(--cs-border); color: #d7d5cf; }
       .cs-tree-shell { position: fixed; right: 18px; top: 80px; z-index: 1000; font-size: 13px; pointer-events: auto; }
-      .cs-tree-trigger { background: #252e34; color: #e3ebe7; border: 1px solid #4b5b54; border-radius: 9px; padding: 8px 12px; cursor: pointer; transition: all .18s; }
-      .cs-tree-trigger:hover { background: #303d38; border-color: var(--cs-accent); }
+      .cs-tree-trigger { background: #30302e; color: #eeece5; border: 1px solid #5a5951; border-radius: 9px; padding: 8px 12px; cursor: pointer; transition: background .18s, border-color .18s; }
+      .cs-tree-trigger:hover { background: #3a3935; border-color: var(--cs-accent); }
       .cs-tree-panel {
-        box-sizing: border-box; width: min(350px, calc(100vw - 36px)); max-height: min(70vh, 720px); overflow-y: auto; margin-top: 8px;
-        border: 1px solid var(--cs-border); border-radius: 14px; padding: 14px;
+        box-sizing: border-box; width: min(380px, calc(100vw - 36px)); max-height: min(70vh, 720px); overflow-y: auto; margin-top: 8px;
+        border: 1px solid var(--cs-border); border-radius: 14px; padding: 18px;
         background: var(--cs-panel); color: var(--cs-text); box-shadow: 0 18px 48px rgba(0,0,0,.34);
-        backdrop-filter: blur(16px); animation: cs-panel-in .2s cubic-bezier(.2,.75,.3,1) both;
+        overscroll-behavior: contain; scrollbar-width: thin; scrollbar-color: #5d5850 transparent; animation: cs-panel-in .2s cubic-bezier(.2,.75,.3,1) both;
       }
-      .cs-tree-title { font-weight: 650; letter-spacing: .02em; margin: 0; }
-      .cs-tree-heading { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 10px; }
-      .cs-tree-count { color: var(--cs-muted); font-size: 11px; border: 1px solid var(--cs-border-soft); border-radius: 20px; padding: 3px 8px; }
-      .cs-tree-location { color: var(--cs-accent-strong); font-size: 12px; line-height: 1.6; padding: 9px 10px; margin: 8px 0; background: var(--cs-accent-wash); border-radius: 8px; overflow-wrap: anywhere; }
-      .cs-tree-legend { color: var(--cs-muted); font-size: 11px; line-height: 1.5; margin: 10px 0 2px; }
-      .cs-current-badge { display: inline-flex; align-items: center; gap: 5px; color: #d4e9df; background: #35483f; border: 1px solid #506c5d; border-radius: 20px; padding: 2px 7px; font-size: 10px; margin-right: 5px; vertical-align: middle; }
-      .cs-current-badge::before { content: ''; width: 5px; height: 5px; background: #b2d0c3; border-radius: 50%; box-shadow: 0 0 7px #9bb8ad66; }
+      .cs-tree-heading, .cs-controls { display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap; }
+      .cs-tree-title { font-size: 18px; font-weight: 650; margin: 0; }
+      .cs-location-block { border-left: 3px solid #b89a74; padding: 2px 12px; margin: 18px 0; overflow-wrap: anywhere; line-height: 1.55; }
+      .cs-location-block small { display: block; color: var(--cs-muted); margin-bottom: 3px; }
+      .cs-location-block button { margin-top: 6px; }
+      .cs-action, .cs-history > summary, .cs-switch, .cs-history button { background: #30302e; color: #deddd7; border: 1px solid #55544e; border-radius: 7px; padding: 6px 10px; min-height: 32px; box-sizing: border-box; cursor: pointer; }
+      .cs-action:hover, .cs-history > summary:hover, .cs-switch:hover { background: #3b3b37; border-color: #79776d; }
+      .cs-action, .cs-switch, .cs-history > summary { transition: background-color .14s, border-color .14s; }
+      .cs-switch { display: inline-flex; align-items: center; gap: 8px; }
+      .cs-switch span { width: 26px; height: 14px; border-radius: 8px; background: #625f59; position: relative; }
+      .cs-switch span::before { content: ''; position: absolute; left: 2px; top: 2px; transition: transform .16s ease-out; width: 10px; height: 10px; border-radius: 50%; background: #fff9ef; }
+      .cs-switch[aria-checked="true"] span { background: #916d48; }
+      .cs-switch[aria-checked="true"] span::before { transform: translateX(12px); }
+      .cs-branch-section { padding: 14px 0; border-top: 1px solid var(--cs-border); }
+      .cs-first-branch p { color: var(--cs-muted); font-size: 13px; line-height: 1.6; margin: 6px 0 14px; }
+      .cs-ui .cs-primary { background: #584736; color: #ffead1; border: 1px solid #927758; font-weight: 600; min-height: 36px; justify-self: start; padding-inline: 15px; }
+      .cs-ui .cs-primary:hover { background: #69533c; }
+      .cs-first-branch .cs-field { min-width: 0 !important; max-width: 100%; box-sizing: border-box; }
+      .cs-history { margin-top: 6px; color: var(--cs-muted); }
+      .cs-history > summary { list-style: none; display: flex; align-items: center; gap: 8px; background: transparent; border-color: var(--cs-border); }
+      .cs-history > summary::-webkit-details-marker { display: none; }
+      .cs-history > summary::before { content: '▸'; }
+      .cs-history[open] > summary::before { content: '▾'; }
+      .cs-history small { margin-left: auto; color: var(--cs-muted); }
+      .cs-history[open] > summary { margin-bottom: 10px; }
+      .cs-current-badge { display: inline-flex; align-items: center; gap: 5px; color: #ead6b9; background: #40382e; border: 1px solid #695843; border-radius: 20px; padding: 2px 7px; font-size: 10px; margin-right: 5px; vertical-align: middle; }
+      .cs-current-badge::before { content: ''; width: 5px; height: 5px; background: #dfbf93; border-radius: 50%;  }
       .cs-tree-root, .cs-tree-collapse { background: transparent; border: 0; color: var(--cs-muted); cursor: pointer; padding: 5px 6px; }
       .cs-tree-root:hover, .cs-tree-collapse:hover { color: var(--cs-text); }
       .cs-tree-children, .cs-tree-nested { margin: 10px 0 0; display: grid; gap: 8px; }
@@ -233,38 +286,49 @@ function resolveRawAnchor({ candidate, renderedText, sourceText, sourceRef } = {
       .cs-tree-node-wrap::before { content: ''; position: absolute; left: 3px; top: 0; bottom: -8px; width: 1px; background: var(--cs-border-soft); }
       .cs-tree-node-wrap:last-child::before { bottom: auto; height: 22px; }
       .cs-tree-edge { position: absolute; left: 0; top: 0; width: 24px; height: 36px; overflow: visible; pointer-events: none; fill: none; }
-      .cs-tree-edge-base, .cs-tree-edge-arrow { stroke: #47534f; stroke-width: 1.2; stroke-linecap: round; stroke-linejoin: round; }
-      .cs-tree-edge-flow { display: none; stroke: #c2dece; stroke-width: 1.8; stroke-linecap: round; stroke-dasharray: 7 20; animation: cs-path-flow 1.8s linear infinite; }
-      .cs-tree-node-wrap[data-on-path="true"] > .cs-tree-edge .cs-tree-edge-base { stroke: #708f80; }
-      .cs-tree-node-wrap[data-on-path="true"] > .cs-tree-edge .cs-tree-edge-arrow { stroke: #b2d0c3; }
+      .cs-tree-edge-base, .cs-tree-edge-arrow { stroke: #5c5951; stroke-width: 1.2; stroke-linecap: round; stroke-linejoin: round; }
+      .cs-tree-edge-flow { display: none; stroke: #d5b58b; stroke-width: 1.8; stroke-linecap: round; stroke-dasharray: 7 20; animation: cs-path-flow 2.8s linear infinite; }
+      .cs-tree-node-wrap[data-on-path="true"] > .cs-tree-edge .cs-tree-edge-base { stroke: #a28d70; }
+      .cs-tree-node-wrap[data-on-path="true"] > .cs-tree-edge .cs-tree-edge-arrow { stroke: #dfbf93; }
       .cs-tree-node-wrap[data-on-path="true"] > .cs-tree-edge .cs-tree-edge-flow { display: block; }
-      .cs-tree-node-wrap[data-on-path="true"] > .cs-tree-node { border-color: #52675b; }
+      .cs-tree-node-wrap[data-on-path="true"] > .cs-tree-node { border-color: #685b49; }
       .cs-tree-node {
-        background: #1b222b; color: var(--cs-text); border: 1px solid var(--cs-border-soft);
+        background: var(--cs-card); color: var(--cs-text); border: 1px solid var(--cs-border-soft);
         border-radius: 9px; padding: 9px 10px; transition: background .16s, border-color .16s;
       }
-      .cs-tree-node:hover { border-color: #526057; background: #202831; }
-      .cs-tree-node[data-active="true"] { border-color: #71867b; background: #26332f; box-shadow: inset 2px 0 var(--cs-accent); }
-      .cs-tree-node[data-active="true"] > summary { color: #edf5ef; }
+      .cs-tree-node:hover { border-color: #67645a; background: #32322f; }
+      .cs-tree-node[data-active="true"] { border-color: #897355; background: var(--cs-card-active); box-shadow: inset 2px 0 var(--cs-accent); }
+      .cs-tree-node[data-active="true"] > summary { color: var(--cs-text); }
       .cs-ui button:focus-visible, .cs-ui summary:focus-visible { outline: 2px solid var(--cs-accent-strong); outline-offset: 3px; }
       .cs-tree-node summary, .cs-card summary { cursor: pointer; list-style-position: outside; }
-      .cs-tree-node summary { color: #e4e8e6; }
+      .cs-tree-node summary { color: var(--cs-text); }
       .cs-tree-preview { color: var(--cs-muted); font-size: 12px; line-height: 1.55; white-space: pre-wrap; margin: 7px 0; }
       .cs-tree-empty { color: var(--cs-muted); padding: 7px; }
       .cs-card {
-        border: 1px solid var(--cs-border); border-radius: 10px; background: #1b222b;
+        border: 1px solid var(--cs-border); border-radius: 10px; background: var(--cs-card);
         color: var(--cs-text); padding: 9px 12px; transition: border-color .18s, background .18s;
       }
-      .cs-card:hover, .cs-card[open] { border-color: #65786e; background: #202831; }
-      .cs-card summary { color: #dfe5e1; font-size: 13px; }
-      .cs-card-content { padding: 9px 2px 2px; color: #cbd1d5; font-size: 12px; line-height: 1.65; }
-      .cs-card-answer { white-space: pre-wrap; color: #e0e3e5; margin-top: 6px; }
+      .cs-card:hover, .cs-card[open] { border-color: #786f60; background: #32322f; }
+      .cs-card summary { color: var(--cs-text); font-size: 13px; }
+      .cs-card-content { padding: 9px 2px 2px; color: #cfcdc6; font-size: 12px; line-height: 1.65; }
+      .cs-card-answer { white-space: pre-wrap; color: #e0ddd5; margin-top: 6px; }
       .cs-status { color: var(--cs-muted); }
       .cs-experiment-option { display: inline-flex; align-items: center; gap: 6px; color: var(--cs-muted); font-size: 11px; padding: 3px 2px; }
       .cs-experiment-option input { accent-color: var(--cs-accent); }
       [data-anchor-status="mapped"] .cs-status { color: var(--cs-accent-strong); animation: cs-anchor-in .32s ease-out both; }
       [data-anchor-status="rejected"] .cs-status { color: var(--cs-danger); }
-      @keyframes cs-panel-in { from { opacity: 0; transform: translateY(7px) scale(.99); } to { opacity: 1; transform: none; } }
+      .cs-tree-panel[data-wide="true"] { width: min(520px, calc(100vw - 36px)); }
+      .cs-tree-node > summary { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; list-style: none; }
+      .cs-tree-node > summary::-webkit-details-marker { display: none; }
+      .cs-tree-node > summary::before { content: '›'; color: var(--cs-muted); transition: transform .16s; }
+      .cs-tree-node[open] > summary::before { transform: rotate(90deg); }
+      .cs-node-title { flex: 1 1 120px; overflow-wrap: anywhere; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; line-height: 1.6; }
+      .cs-node-status { font-size: 10px; color: var(--cs-muted); border: 1px solid var(--cs-border-soft); padding: 2px 6px; border-radius: 20px; }
+      .cs-node-status[data-status="resolved"] { color: #dfbf93; }
+      .cs-node-status[data-status="active"] { color: #d9d4ca; }
+      .cs-node-body > .cs-tree-preview { display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; overflow-wrap: anywhere; }
+      .cs-node-body > .cs-node-conclusion { border-left: 2px solid var(--cs-accent); padding-left: 8px; color: #ded5c8; }
+      @keyframes cs-panel-in { from { opacity: 0; transform: translateY(3px); } to { opacity: 1; transform: none; } }
       @keyframes cs-anchor-in { from { opacity: .45; transform: translateY(2px); } to { opacity: 1; transform: none; } }
       @keyframes cs-path-flow { to { stroke-dashoffset: -27; } }
       .cs-tree-shell[data-motion="off"] *, .cs-tree-shell[data-motion="off"] *::before, .cs-tree-shell[data-motion="off"] *::after { animation: none !important; transition: none !important; }
@@ -273,6 +337,24 @@ function resolveRawAnchor({ candidate, renderedText, sourceText, sourceRef } = {
         .cs-ui *, .cs-ui *::before, .cs-ui *::after { animation: none !important; transition: none !important; }
         .cs-tree-edge-flow { display: none !important; }
       }
+      .cs-mark-section { margin-top: 14px; border-top: 1px solid var(--cs-border-soft); padding-top: 10px; }
+      .cs-mark-group { margin-top: 9px; }
+      .cs-mark-group-title { font-size: 10px; letter-spacing: .04em; color: var(--cs-muted); text-transform: uppercase; }
+      .cs-mark-row { border: 1px solid var(--cs-border-soft); border-radius: 8px; background: var(--cs-card); padding: 7px 9px; margin-top: 6px; }
+      .cs-mark-quote { color: #efe6d6; font-size: 12px; line-height: 1.55; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; overflow-wrap: anywhere; }
+      .cs-mark-note { color: var(--cs-muted); font-size: 11px; line-height: 1.5; margin-top: 4px; border-left: 2px solid var(--cs-accent); padding-left: 7px; }
+      .cs-mark-actions { display: flex; flex-wrap: wrap; gap: 5px; margin-top: 6px; }
+      .cs-mark-actions button { padding: 3px 8px; font-size: 11px; }
+      .cs-mark-empty { color: var(--cs-muted); font-size: 11px; line-height: 1.6; margin-top: 7px; }
+      .cs-mark-bubble {
+        position: fixed; z-index: 9999; max-width: 280px; background: #f2e6ce; color: #2b2418;
+        border: 1px solid #c9ab7c; border-radius: 9px; padding: 8px 11px; font-size: 12px;
+        line-height: 1.6; box-shadow: 0 10px 26px rgba(0, 0, 0, .38); pointer-events: none;
+        animation: cs-anchor-in .18s ease-out both;
+      }
+      .cs-mark-bubble::before { content: '批注'; display: block; font-size: 10px; color: #8a6f45; margin-bottom: 2px; }
+      ::highlight(cs-mark) { background-color: #6b5a3e; color: #fff8ea; }
+      ::highlight(cs-mark-focus) { background-color: #8a6f45; color: #fffdf7; }
     `;
     function installStyles() {
       if (!document?.head?.appendChild || document.getElementById?.(STYLE_ID)) return;
@@ -513,6 +595,7 @@ function resolveRawAnchor({ candidate, renderedText, sourceText, sourceRef } = {
       return { ...candidate, status: 'mapped', sourceRef,
         anchorStart: mapped.anchorStart, anchorEnd: mapped.anchorEnd,
         sourcePrefix: sourceText.slice(0, mapped.anchorEnd),
+        sourceParagraph: paragraphAround(sourceText, mapped.anchorStart, mapped.anchorEnd),
         viewportOffset: scroller
           ? startRow.getBoundingClientRect().top - scroller.getBoundingClientRect().top
           : 0 };
@@ -559,15 +642,50 @@ function resolveRawAnchor({ candidate, renderedText, sourceText, sourceRef } = {
 
     const BRANCHES_KEY = 'conversation-structure/branches/v1';
     const BRANCH_CHANGE = 'conversation-structure:branches';
+    let branchCacheText;
+    let branchCache = [];
     function readBranches() {
       try {
-        const value = JSON.parse(window.localStorage?.getItem(BRANCHES_KEY) || '[]');
-        return Array.isArray(value) ? value : [];
+        const text = window.localStorage?.getItem(BRANCHES_KEY) || '[]';
+        if (text !== branchCacheText) {
+          const value = JSON.parse(text);
+          branchCache = Array.isArray(value) ? value : [];
+          branchCacheText = text;
+        }
+        return branchCache;
       } catch { return []; }
     }
     function saveBranches(branches) {
       window.localStorage.setItem(BRANCHES_KEY, JSON.stringify(branches));
       window.dispatchEvent(new Event(BRANCH_CHANGE));
+    }
+
+    // Marks are the reader's own data, so they keep their own key: losing a
+    // branch only costs a re-ask, losing a mark loses something the user wrote.
+    const MARKS_KEY = 'conversation-structure/marks/v1';
+    const MARKS_CHANGE = 'conversation-structure:marks';
+    function readMarks() {
+      try {
+        const value = JSON.parse(window.localStorage.getItem(MARKS_KEY) || '[]');
+        return Array.isArray(value) ? value : [];
+      } catch { return []; }
+    }
+    function saveMarks(marks) {
+      window.localStorage.setItem(MARKS_KEY, JSON.stringify(marks));
+      window.dispatchEvent(new Event(MARKS_CHANGE));
+    }
+    function marksOfSession(sessionId) {
+      return readMarks().filter((mark) => mark.sessionId === sessionId);
+    }
+    function overlappingMark(marks, nodeKey, anchorStart, anchorEnd) {
+      return marks.find((mark) => mark.nodeKey === nodeKey &&
+        mark.anchorStart < anchorEnd && anchorStart < mark.anchorEnd) ?? null;
+    }
+    function paragraphAround(text, start, end) {
+      const from = Math.max(text.lastIndexOf('\n\n', start), text.lastIndexOf('\r\n\r\n', start)) + 1;
+      let to = text.indexOf('\n\n', end);
+      if (to < 0) to = text.length;
+      return text.slice(from, to).trim();
     }
     function currentSessionId() {
       return appCtx?.uiSession?.current?.getSnapshot?.()?.key;
@@ -642,7 +760,7 @@ function resolveRawAnchor({ candidate, renderedText, sourceText, sourceRef } = {
       } finally { retained.release(); }
       appCtx.uiWorkspace.openSession(childSessionId);
     }
-    function TopicControls() {
+    function TopicControls({ inTree = false } = {}) {
       const records = useBranchRecords();
       const current = currentSessionId();
       const rootId = rootSessionId(current, records);
@@ -666,8 +784,8 @@ function resolveRawAnchor({ candidate, renderedText, sourceText, sourceRef } = {
       };
       const disabled = busy || !question.trim() || !title.trim();
       return h('div', { className: 'cs-ui', style: { display: 'grid', gap: 6, whiteSpace: 'normal' } },
-        h('button', { className: 'cs-button cs-button--quiet', type: 'button', disabled: !current || busy,
-          'aria-expanded': open, onClick: () => { setTitle(sessionTitle(rootId)); setOpen(!open); } }, '新话题支线'),
+        h('button', { className: inTree ? 'cs-button cs-primary' : 'cs-button cs-button--quiet', type: 'button', disabled: !current || busy,
+          'aria-expanded': open, onClick: () => { setTitle(sessionTitle(rootId)); setOpen(!open); } }, inTree ? (open ? '收起表单' : '＋ 新建话题支线') : '新话题支线'),
         open && h('div', { style: { display: 'flex', gap: 7, flexWrap: 'wrap', alignItems: 'center' } },
           h('input', { className: 'cs-field', value: title, 'aria-label': '所属主线名称',
             placeholder: '所属主线，例如：计算方法', disabled: busy, onChange: (event) => setTitle(event.target.value) }),
@@ -912,9 +1030,16 @@ function resolveRawAnchor({ candidate, renderedText, sourceText, sourceRef } = {
     }
 
     function useBranchRecords() {
-      const [records, setRecords] = React.useState(readBranches());
+      const [snapshot, setSnapshot] = React.useState(() => ({ records: readBranches(), sessionId: currentSessionId() }));
+      const last = React.useRef(snapshot);
       React.useEffect(() => {
-        const update = () => setRecords(readBranches());
+        const update = (event) => {
+          if (event?.type === 'storage' && event.key != null && event.key !== BRANCHES_KEY) return;
+          const next = { records: readBranches(), sessionId: currentSessionId() };
+          if (next.records === last.current.records && next.sessionId === last.current.sessionId) return;
+          last.current = next;
+          setSnapshot(next);
+        };
         window.addEventListener(BRANCH_CHANGE, update);
         window.addEventListener('storage', update);
         const unsubscribe = appCtx?.uiSession?.current?.subscribe?.(update);
@@ -924,7 +1049,7 @@ function resolveRawAnchor({ candidate, renderedText, sourceText, sourceRef } = {
           if (typeof unsubscribe === 'function') unsubscribe();
         };
       }, []);
-      return records;
+      return snapshot.records;
     }
 
     function BranchCards({ messageId }) {
@@ -948,6 +1073,367 @@ function resolveRawAnchor({ candidate, renderedText, sourceText, sourceRef } = {
             h('button', { className: 'cs-button', type: 'button', onClick: () => openBranch(branch),
               style: { marginTop: 8 } },
             '打开完整支线')))));
+    }
+
+    // A mark stores a raw source offset. Painting it needs the opposite
+    // direction (source -> rendered), so each row with a mark is re-projected
+    // from its own answer text; a row whose text no longer matches is skipped
+    // rather than painted at a guessed position. CSS Custom Highlight leaves
+    // the transcript DOM untouched, and does nothing when the browser lacks it.
+    function chatNodeFor(nodeKey) {
+      const sessionId = currentSessionId();
+      const chat = sessionId && appCtx?.uiConversation?.binding?.(sessionId)?.target?.('chat')?.getSnapshot?.();
+      return chat?.nodes?.get?.(nodeKey) ?? null;
+    }
+    function answerTextOf(node) {
+      const blocks = node?.data?.blocks?.filter((block) => block.kind === 'text') ?? [];
+      return blocks.length === 1 && typeof blocks[0].text === 'string' ? blocks[0].text : null;
+    }
+    function rangeForSpan(map, start, end) {
+      let first = null; let firstOffset = 0; let last = null; let lastOffset = 0;
+      for (const [node, span] of map) {
+        if (span.end <= start) continue;
+        if (span.start >= end) break;
+        if (!first) { first = node; firstOffset = start - span.start; }
+        last = node; lastOffset = end - span.start;
+      }
+      if (!first || !last) return null;
+      const lengthOf = (node) => node.nodeValue?.length ?? 0;
+      const range = document.createRange();
+      range.setStart(first, Math.max(0, Math.min(firstOffset, lengthOf(first))));
+      range.setEnd(last, Math.max(0, Math.min(lastOffset, lengthOf(last))));
+      return range;
+    }
+    function rowsWithMarks(marks) {
+      const keys = new Set(marks.map((mark) => mark.nodeKey));
+      return [...document.querySelectorAll('[data-chat-flow-kind="assistant-step"]' +
+        '[data-chat-group-part="response"][data-chat-node-key]')]
+        .filter((row) => keys.has(row.getAttribute('data-chat-node-key')));
+    }
+    function rowForMark(mark) {
+      return [...document.querySelectorAll('[data-chat-flow-kind="assistant-step"]' +
+        '[data-chat-group-part="response"][data-chat-node-key]')]
+        .find((row) => row.getAttribute('data-chat-node-key') === mark.nodeKey) ?? null;
+    }
+    // The one place that turns a stored raw offset into a rendered span. A row
+    // whose text no longer matches yields null instead of a guessed position.
+    function renderedSpanFor(mark, text, sourceText) {
+      if (sourceText === null) return null;
+      const span = sourceText === text
+        ? { status: 'mapped', renderedStart: mark.anchorStart, renderedEnd: mark.anchorEnd }
+        : sourceRangeToRendered({ sourceText, start: mark.anchorStart, end: mark.anchorEnd });
+      if (span?.status !== 'mapped' || span.renderedEnd > text.length) return null;
+      return span;
+    }
+    function applyMarks() {
+      const registry = window.CSS?.highlights;
+      if (!registry || typeof window.Highlight !== 'function') return;
+      const sessionId = currentSessionId();
+      const marks = sessionId ? marksOfSession(sessionId) : [];
+      const ranges = [];
+      for (const row of marks.length ? rowsWithMarks(marks) : []) {
+        const nodeKey = row.getAttribute('data-chat-node-key');
+        const { text, map } = buildCanonical(row);
+        const sourceText = answerTextOf(chatNodeFor(nodeKey));
+        for (const mark of marks.filter((item) => item.nodeKey === nodeKey)) {
+          const span = renderedSpanFor(mark, text, sourceText);
+          if (!span) continue;
+          const range = rangeForSpan(map, span.renderedStart, span.renderedEnd);
+          if (range) ranges.push(range);
+        }
+      }
+      if (ranges.length) registry.set('cs-mark', new window.Highlight(...ranges));
+      else registry.delete('cs-mark');
+    }
+    // Brief emphasis after a jump from the side list, so the reader sees which
+    // sentence the listed mark points at.
+    function flashMark(mark) {
+      const registry = window.CSS?.highlights;
+      if (!registry || typeof window.Highlight !== 'function') return;
+      const row = rowForMark(mark);
+      if (!row) return;
+      const { text, map } = buildCanonical(row);
+      const span = renderedSpanFor(mark, text, answerTextOf(chatNodeFor(mark.nodeKey)));
+      const range = span && rangeForSpan(map, span.renderedStart, span.renderedEnd);
+      if (!range) return;
+      registry.set('cs-mark-focus', new window.Highlight(range));
+      window.setTimeout(() => registry.delete('cs-mark-focus'), 1600);
+    }
+    const PARAGRAPH_TAGS = new Set(['P', 'LI', 'H1', 'H2', 'H3', 'H4', 'H5', 'H6',
+      'PRE', 'BLOCKQUOTE', 'TD', 'DD', 'DT']);
+    function blockForSpan(row, map, start, end) {
+      for (const [node, span] of map) {
+        if (span.end <= start || span.start >= end) continue;
+        let element = node.parentElement;
+        while (element && element !== row && !PARAGRAPH_TAGS.has(element.tagName))
+          element = element.parentElement;
+        return element && element !== row ? element : row;
+      }
+      return row;
+    }
+    // Reading wants the paragraph at eye height, not the whole answer centred.
+    function scrollToParagraph(mark, row) {
+      const { text, map } = buildCanonical(row);
+      const span = renderedSpanFor(mark, text, answerTextOf(chatNodeFor(mark.nodeKey)));
+      const block = span ? blockForSpan(row, map, span.renderedStart, span.renderedEnd) : row;
+      const scroll = row.closest(CHAT_SCROLL);
+      if (!scroll) { block.scrollIntoView({ block: 'center' }); return block; }
+      const reduce = window.matchMedia?.('(prefers-reduced-motion: reduce)')?.matches;
+      const delta = block.getBoundingClientRect().top - scroll.getBoundingClientRect().top - 96;
+      if (typeof scroll.scrollTo === 'function')
+        scroll.scrollTo({ top: scroll.scrollTop + delta, behavior: reduce ? 'auto' : 'smooth' });
+      else scroll.scrollTop += delta;
+      return block;
+    }
+    function flashNote(mark, block) {
+      if (!mark.note) return;
+      const rect = (block ?? rowForMark(mark))?.getBoundingClientRect?.();
+      if (!rect) return;
+      const bubble = document.createElement('div');
+      bubble.className = 'cs-mark-bubble';
+      bubble.textContent = mark.note;
+      bubble.style.top = Math.max(12, rect.bottom + 8) + 'px';
+      bubble.style.left = Math.max(12,
+        Math.min(rect.left, (window.innerWidth ?? 1200) - 300)) + 'px';
+      document.body.appendChild(bubble);
+      window.setTimeout(() => bubble.remove(), 4200);
+    }
+    // Return to a marked passage from anywhere: switch conversation first, then
+    // poll until that answer row is rendered before scrolling to the paragraph.
+    function jumpToMark(mark, options = {}) {
+      let attempts = 0;
+      let switched = false;
+      const step = () => {
+        if (currentSessionId() !== mark.sessionId) {
+          if (!switched) { switched = true; appCtx.uiWorkspace.openSession(mark.sessionId); }
+          if (attempts++ < 40) { window.setTimeout(step, 100); return; }
+          options.onMiss?.('那篇回答所在的对话打不开');
+          return;
+        }
+        const row = rowForMark(mark);
+        if (!row) {
+          if (attempts++ < 40) { window.setTimeout(step, 100); return; }
+          options.onMiss?.('那篇回答还没加载出来');
+          return;
+        }
+        const block = scrollToParagraph(mark, row);
+        flashMark(mark);
+        flashNote(mark, block);
+        if (options.toolbar) {
+          const found = selectionForMark(mark);
+          if (found) options.onSelect?.(found);
+          else options.onMiss?.('这条划线对应的回答已经变了');
+        }
+        options.onDone?.();
+      };
+      step();
+    }
+    function startMarkHighlighting() {
+      // A minimal host (test harness, older DSH shell) may lack any of these;
+      // highlighting is a progressive enhancement, never a startup failure.
+      if (typeof window?.addEventListener !== 'function' || typeof MutationObserver !== 'function' ||
+          !document?.body) return () => {};
+      let pending = 0;
+      const schedule = () => {
+        if (pending) return;
+        pending = requestAnimationFrame(() => {
+          pending = 0;
+          try { applyMarks(); } catch { /* Highlight painting is optional. */ }
+        });
+      };
+      window.addEventListener(MARKS_CHANGE, schedule);
+      window.addEventListener('storage', schedule);
+      const observer = new MutationObserver(schedule);
+      observer.observe(document.body, { childList: true, subtree: true });
+      const unsubscribe = appCtx?.uiSession?.current?.subscribe?.(schedule);
+      schedule();
+      return () => {
+        if (pending) cancelAnimationFrame(pending);
+        window.removeEventListener(MARKS_CHANGE, schedule);
+        observer.disconnect();
+        if (typeof unsubscribe === 'function') unsubscribe();
+      };
+    }
+
+    const MARK_JUMP = 'conversation-structure:mark-jump';
+    function useMarks() {
+      const [marks, setMarks] = React.useState(readMarks);
+      React.useEffect(() => {
+        const update = () => setMarks(readMarks());
+        window.addEventListener(MARKS_CHANGE, update);
+        window.addEventListener('storage', update);
+        return () => {
+          window.removeEventListener(MARKS_CHANGE, update);
+          window.removeEventListener('storage', update);
+        };
+      }, []);
+      return marks;
+    }
+    // A listed mark can reopen the branch toolbar without re-selecting text.
+    // The live source event is re-read now, so a changed answer refuses instead
+    // of anchoring to a stale place.
+    function selectionForMark(mark) {
+      const node = chatNodeFor(mark.nodeKey);
+      const final = node?.data?.status === 'settled' ? node.data.finalNode : null;
+      const sourceText = answerTextOf(node);
+      if (!final || !Number.isSafeInteger(final.seq) || !final.messageId || sourceText === null) return null;
+      const row = rowForMark(mark);
+      const scroll = row?.closest(CHAT_SCROLL);
+      return {
+        status: 'mapped', quote: mark.text, start: 0, end: mark.text.length,
+        occurrences: 1, ordinal: 1, textLength: 0, digest: fingerprintText(sourceText),
+        nodeKey: mark.nodeKey, anchorKey: row?.getAttribute('data-chat-anchor-key') ?? null,
+        turn: row?.getAttribute('data-chat-turn') ?? null,
+        anchorStart: mark.anchorStart, anchorEnd: mark.anchorEnd,
+        sourceParagraph: mark.paragraph ?? '', fromMark: mark.id,
+        sourceRef: { sessionId: mark.sessionId, nodeKey: mark.nodeKey, finalSeq: final.seq,
+          messageId: final.messageId, digest: fingerprintText(sourceText) },
+        viewportOffset: scroll && row
+          ? row.getBoundingClientRect().top - scroll.getBoundingClientRect().top : 0,
+      };
+    }
+    function normaliseMark(raw) {
+      if (!raw || typeof raw !== 'object') return null;
+      const { sessionId, nodeKey, anchorStart, anchorEnd } = raw;
+      if (typeof sessionId !== 'string' || !sessionId) return null;
+      if (typeof nodeKey !== 'string' || !nodeKey) return null;
+      if (!Number.isSafeInteger(anchorStart) || !Number.isSafeInteger(anchorEnd)) return null;
+      if (anchorStart < 0 || anchorEnd <= anchorStart) return null;
+      return { id: typeof raw.id === 'string' && raw.id ? raw.id : window.crypto.randomUUID(),
+        sessionId, nodeKey, anchorStart, anchorEnd,
+        text: typeof raw.text === 'string' ? raw.text : '',
+        paragraph: typeof raw.paragraph === 'string' ? raw.paragraph : '',
+        note: typeof raw.note === 'string' ? raw.note : '',
+        createdAt: typeof raw.createdAt === 'string' ? raw.createdAt : new Date().toISOString() };
+    }
+    function exportMarks(marks, label) {
+      const blob = new Blob([JSON.stringify({ version: 1, exportedAt: new Date().toISOString(),
+        sessionId: label === 'all' ? null : label, marks }, null, 2)],
+      { type: 'application/json' });
+      const url = URL.createObjectURL(blob);
+      const link = document.createElement('a');
+      link.href = url;
+      link.download = 'conversation-structure-marks-' + (label || 'all') + '.json';
+      document.body.appendChild(link);
+      link.click();
+      link.remove();
+      window.setTimeout(() => URL.revokeObjectURL(url), 0);
+    }
+    // Import merges by id and never replaces a local note with an older copy.
+    async function importMarks(file) {
+      const parsed = JSON.parse(await file.text());
+      const incoming = Array.isArray(parsed) ? parsed : parsed?.marks;
+      if (!Array.isArray(incoming)) throw new Error('这个文件里没有 marks 列表');
+      const merged = new Map(readMarks().map((mark) => [mark.id, mark]));
+      let added = 0;
+      for (const raw of incoming) {
+        const mark = normaliseMark(raw);
+        if (!mark) continue;
+        const existing = merged.get(mark.id);
+        if (!existing) { merged.set(mark.id, mark); added += 1; }
+        else if (!existing.note && mark.note) merged.set(mark.id, { ...existing, note: mark.note });
+      }
+      saveMarks([...merged.values()]);
+      return added;
+    }
+
+    function MarkList({ sessionId }) {
+      const marks = useMarks();
+      const [editing, setEditing] = React.useState({ id: null, value: '' });
+      const [message, setMessage] = React.useState('');
+      const current = sessionId ?? currentSessionId();
+      // Reading traces belong to the reader, not to one conversation: list
+      // every mark, current conversation first, and jump across sessions.
+      const sessions = new Map();
+      for (const mark of marks) {
+        if (!sessions.has(mark.sessionId)) sessions.set(mark.sessionId, new Map());
+        const perAnswer = sessions.get(mark.sessionId);
+        if (!perAnswer.has(mark.nodeKey)) perAnswer.set(mark.nodeKey, []);
+        perAnswer.get(mark.nodeKey).push(mark);
+      }
+      const order = [...sessions.keys()].sort((a, b) =>
+        (a === current ? -1 : b === current ? 1 : a.localeCompare(b)));
+      const remove = (id) => saveMarks(readMarks().filter((mark) => mark.id !== id));
+      const saveNote = (id) => {
+        const value = editing.value.trim();
+        saveMarks(readMarks().map((mark) => (mark.id === id ? { ...mark, note: value } : mark)));
+        setEditing({ id: null, value: '' });
+      };
+      const onImport = async (event) => {
+        const file = event.target.files?.[0];
+        event.target.value = '';
+        if (!file) return;
+        try {
+          const added = await importMarks(file);
+          setMessage(added ? '已导入 ' + added + ' 条' : '没有新划线可导入');
+        } catch (cause) { setMessage(cause.message || String(cause)); }
+      };
+      const locate = (mark) => jumpToMark(mark, { onMiss: (reason) => setMessage(reason) });
+      const renderMark = (mark) => h('div', { key: mark.id, className: 'cs-mark-row' },
+        h('div', { className: 'cs-mark-quote', title: mark.paragraph || mark.text }, mark.text),
+        mark.note && editing.id !== mark.id && h('div', { className: 'cs-mark-note' }, mark.note),
+        editing.id === mark.id && h('div', { className: 'cs-mark-actions' },
+          h('input', { className: 'cs-field', value: editing.value, 'aria-label': '批注',
+            placeholder: '为什么记住这句？', style: { flex: '1 1 150px' },
+            onChange: (event) => setEditing({ id: mark.id, value: event.target.value }),
+            onKeyDown: (event) => submitOnEnter(event, () => saveNote(mark.id), false) }),
+          h('button', { className: 'cs-button', type: 'button', onClick: () => saveNote(mark.id) }, '保存'),
+          h('button', { className: 'cs-button cs-button--quiet', type: 'button',
+            onClick: () => setEditing({ id: null, value: '' }) }, '取消')),
+        h('div', { className: 'cs-mark-actions' },
+          h('button', { className: 'cs-button cs-button--quiet', type: 'button',
+            onClick: () => locate(mark) }, '回到这里'),
+          h('button', { className: 'cs-button cs-button--quiet', type: 'button',
+            onClick: () => setEditing({ id: mark.id, value: mark.note ?? '' }) },
+          mark.note ? '改批注' : '批注'),
+          h('button', { className: 'cs-button', type: 'button', style: { padding: '3px 8px', fontSize: 11 },
+            onClick: () => window.dispatchEvent(new window.CustomEvent(MARK_JUMP, { detail: { mark } })) },
+          '追问这条'),
+          h('button', { className: 'cs-button cs-button--quiet', type: 'button',
+            onClick: () => remove(mark.id) }, '删除')));
+      return h('div', { className: 'cs-mark-section' },
+        h('div', { className: 'cs-controls' },
+          h('strong', null, '划线 (' + marks.length + ')'),
+          h('button', { className: 'cs-action', type: 'button',
+            onClick: () => exportMarks(marks, order.length > 1 ? 'all' : current) }, '导出'),
+          h('label', { className: 'cs-action', style: { cursor: 'pointer' } }, '导入',
+            h('input', { type: 'file', accept: 'application/json', style: { display: 'none' },
+              onChange: onImport })),
+          message && h('span', { className: 'cs-mark-empty', role: 'status' }, message)),
+        marks.length === 0
+          ? h('p', { className: 'cs-mark-empty' },
+            '选中回答里的一句话，点工具条上的「划线」；划过的位置都会留在清单里，随时可以回到那里。')
+          : order.map((id) => h('div', { key: id, className: 'cs-mark-group' },
+            h('div', { className: 'cs-mark-group-title' },
+              id === current ? '当前对话' : sessionTitle(id)),
+            [...sessions.get(id).entries()].map(([nodeKey, items], index) => h('div', {
+              key: nodeKey, className: 'cs-mark-group' },
+            h('div', { className: 'cs-mark-group-title' }, '回答 ' + (index + 1)),
+            items.map(renderMark))))));
+    }
+
+    function MarkControls({ selection }) {
+      const marks = useMarks();
+      if (selection?.status !== 'mapped') return null;
+      const sessionId = currentSessionId();
+      const existing = overlappingMark(marks.filter((mark) => mark.sessionId === sessionId),
+        selection.nodeKey, selection.anchorStart, selection.anchorEnd);
+      const toggle = () => {
+        const all = readMarks();
+        if (existing) {
+          saveMarks(all.filter((mark) => mark.id !== existing.id));
+          return;
+        }
+        saveMarks([...all, {
+          id: window.crypto.randomUUID(), sessionId, nodeKey: selection.nodeKey,
+          anchorStart: selection.anchorStart, anchorEnd: selection.anchorEnd,
+          text: selection.quote, paragraph: selection.sourceParagraph ?? '', note: '',
+          createdAt: new Date().toISOString(),
+        }]);
+      };
+      return h('button', { className: 'cs-button cs-button--quiet', type: 'button', onClick: toggle,
+        title: existing ? '取消这条划线' : '记住这段话；之后可在侧栏对它追问' },
+      existing ? '取消划线' : '划线');
     }
 
     function SkillOverview({ rootId }) {
@@ -991,8 +1477,8 @@ function resolveRawAnchor({ candidate, renderedText, sourceText, sourceRef } = {
           ({ active: '进行中', paused: '已暂停', resolved: '已解决', abandoned: '已放弃' }[node.status] || '已记录')),
         depth < 24 ? nodes.filter((child) => child.parentId === node.id).map((child) => render(nodes, child, depth + 1))
           : h('span', null, '更深层级请查看原状态文件'));
-      return h('details', { className: 'cs-tree-preview' },
-        h('summary', null, 'Skill 历史总览（只读）'),
+      return h('details', { className: 'cs-history' },
+        h('summary', null, '查看 Skill 历史', h('small', null, '只读')),
         h('label', null, '导入 Skill 总览 ', h('input', { type: 'file', accept: '.json,application/json',
           'aria-label': '导入 Skill 总览', onChange: importFile, style: { maxWidth: '100%' } })),
         h('p', null, '选择本地状态 JSON。仅导入节点结构，不会转换成 DSH 子会话；原文件不变。'),
@@ -1008,19 +1494,30 @@ function resolveRawAnchor({ candidate, renderedText, sourceText, sourceRef } = {
     function TreePanel() {
       const [open, setOpen] = React.useState(false);
       const [expanded, setExpanded] = React.useState(true);
+      const [wide, setWide] = React.useState(false);
+      const [nodeExpansion, setNodeExpansion] = React.useState({ sessionId: null, values: {} });
       const [motion, setMotion] = React.useState(() => {
         try { return window.localStorage.getItem('conversation-structure/motion') !== 'off'; }
         catch { return true; }
       });
       const records = useBranchRecords();
       const current = currentSessionId();
+      const byChild = new Map();
+      const byParent = new Map();
+      for (const branch of records) {
+        byChild.set(branch.childSessionId, branch);
+        if (!byParent.has(branch.parentSessionId)) byParent.set(branch.parentSessionId, []);
+        byParent.get(branch.parentSessionId).push(branch);
+      }
+      const overrides = nodeExpansion.sessionId === current ? nodeExpansion.values : {};
+      const isExpanded = (branch) => overrides[branch.id] ?? activePath.has(branch.id);
       let rootId = current;
       const activePath = new Set();
       const route = [];
       const visited = new Set();
       while (rootId && !visited.has(rootId)) {
         visited.add(rootId);
-        const parent = records.find((branch) => branch.childSessionId === rootId);
+        const parent = byChild.get(rootId);
         if (!parent) break;
         activePath.add(parent.id);
         route.unshift(parent.anchor);
@@ -1034,45 +1531,57 @@ function resolveRawAnchor({ candidate, renderedText, sourceText, sourceRef } = {
           h('path', { className: 'cs-tree-edge-flow', d: 'M3 0 V14 Q3 22 11 22 H22' }),
           h('path', { className: 'cs-tree-edge-arrow', d: 'M18 18 L22 22 L18 26' })),
         h('details', { className: 'cs-ui cs-tree-node',
-          open: activePath.has(branch.id), 'data-active': current === branch.childSessionId },
-          h('summary', { title: branch.anchor, 'aria-current': current === branch.childSessionId ? 'location' : undefined },
+          open: isExpanded(branch), 'data-active': current === branch.childSessionId },
+          h('summary', { title: branch.anchor, onClick: (event) => {
+            event.preventDefault();
+            setNodeExpansion({ sessionId: current, values: { ...overrides, [branch.id]: !isExpanded(branch) } });
+          }, 'aria-current': current === branch.childSessionId ? 'location' : undefined },
             current === branch.childSessionId && h('span', { className: 'cs-current-badge' }, '当前位置'),
-            Truncated(branch.anchor, 20) + ' · ' +
-            (branch.status === 'resolved' ? '已解决' :
-              branch.status === 'paused' ? '已暂停' : '进行中')),
+            h('span', { className: 'cs-node-title' }, branch.anchor),
+            h('span', { className: 'cs-node-status', 'data-status': branch.status },
+              branch.status === 'resolved' ? '已解决' : branch.status === 'paused' ? '已暂停' : '进行中')),
+          isExpanded(branch) && h('div', { className: 'cs-node-body' },
           h('div', { className: 'cs-tree-preview' }, branch.question),
-          branch.answerPreview && h('div', { className: 'cs-tree-preview' }, Truncated(branch.answerPreview, 250)),
-          branch.summary && h('div', { className: 'cs-tree-preview' }, branch.summary),
+          branch.summary
+            ? h('div', { className: 'cs-tree-preview cs-node-conclusion', title: branch.summary }, '结论 · ' + Truncated(branch.summary, 160))
+            : branch.answerPreview && h('div', { className: 'cs-tree-preview' }, Truncated(branch.answerPreview, 120)),
           h('button', { className: 'cs-button', type: 'button', onClick: () => openBranch(branch),
             style: { padding: '5px 9px' } }, '查看完整支线'),
-          depth < 16 && records.some((child) => child.parentSessionId === branch.childSessionId && child.id !== branch.id) &&
-            h('div', { className: 'cs-tree-nested' }, records.filter((child) => child.parentSessionId === branch.childSessionId &&
-              child.id !== branch.id).map((child) => renderBranch(child, depth + 1)))));
-      const children = records.filter((branch) => branch.parentSessionId === rootId);
+          depth < 16 && byParent.has(branch.childSessionId) &&
+            h('div', { className: 'cs-tree-nested' }, byParent.get(branch.childSessionId)
+              .filter((child) => child.id !== branch.id).map((child) => renderBranch(child, depth + 1))))));
+      const children = byParent.get(rootId) || [];
       return h('div', { className: 'cs-ui cs-tree-shell', 'data-motion': motion ? 'on' : 'off' },
         h('button', { className: 'cs-tree-trigger', type: 'button', onClick: () => setOpen(!open),
           'aria-expanded': open },
         open ? '收起结构图' : '展开结构图'),
-        open && h('div', { className: 'cs-tree-panel' },
+        open && h('div', { className: 'cs-tree-panel', 'data-wide': wide, role: 'region', 'aria-label': '对话结构导航' },
           h('div', { className: 'cs-tree-heading' },
-            h('div', { className: 'cs-tree-title' }, '对话结构'),
-            h('span', { className: 'cs-tree-count' }, children.length + ' 条一级支线')),
-          h('button', { className: 'cs-tree-root', type: 'button', onClick: () => appCtx.uiWorkspace.openSession(rootId) },
-          current === rootId && h('span', { className: 'cs-current-badge' }, '当前位置'), Truncated(rootTitle, 22)),
-          h('div', { className: 'cs-tree-location', title: [rootTitle, ...route].join(' → ') },
-            '所在路径 · ' + [Truncated(rootTitle, 22), ...route.map((title) => Truncated(title, 18))].join(' → ')),
-          h('button', { className: 'cs-tree-collapse', type: 'button', onClick: () => setExpanded(!expanded),
-            'aria-label': expanded ? '收起支线树' : '展开支线树' }, expanded ? '收起节点' : '展开节点'),
-          h('button', { className: 'cs-tree-collapse', type: 'button', 'aria-pressed': motion,
-            title: '系统开启减少动态效果时，连线自动保持静态',
-            onClick: () => { setMotion(!motion); try {
-              window.localStorage.setItem('conversation-structure/motion', motion ? 'off' : 'on');
-            } catch { /* The current view still respects the selected preference. */ } } }, '路径动效：' + (motion ? '开' : '关')),
-          expanded && h('div', { className: 'cs-tree-children' },
-            ...(children.length ? children.map((branch) => renderBranch(branch)) :
-              [h('span', { key: 'empty', className: 'cs-tree-empty' },
-                '还没有支线')])) ,
-          h('div', { className: 'cs-tree-legend' }, '高亮连线表示当前位置的路径，与模型是否生成无关。'),
+            h('h2', { className: 'cs-tree-title' }, '对话结构'),
+            h('button', { className: 'cs-action', type: 'button', onClick: () => setWide(!wide) },
+              wide ? '↔ 恢复宽度' : '↔ 加宽面板')),
+          h('div', { className: 'cs-location-block' },
+            h('small', null, current === rootId ? '当前主线' : '所在路径'),
+            h('div', null, [rootTitle, ...route].join(' › ')),
+            current !== rootId && h('button', { className: 'cs-action', type: 'button',
+              onClick: () => appCtx.uiWorkspace.openSession(rootId) }, '↩ 回到主线')),
+          children.length > 0 ? h('div', { className: 'cs-branch-section' },
+            h('div', { className: 'cs-controls' },
+              h('button', { className: 'cs-action', type: 'button', 'aria-expanded': expanded,
+                onClick: () => setExpanded(!expanded) },
+                (expanded ? '▾ 收起支线' : '▸ 展开支线') + ' (' + children.length + ')'),
+              h('button', { className: 'cs-switch', type: 'button', role: 'switch',
+                'aria-checked': motion, title: '高亮显示当前路径；跟随系统减少动态效果设置',
+                onClick: () => { setMotion(!motion); try {
+                  window.localStorage.setItem('conversation-structure/motion', motion ? 'off' : 'on');
+                } catch { /* Keep the preference for this view. */ } } },
+                '路径动效', h('span', { 'aria-hidden': true }))),
+            expanded && h('div', { className: 'cs-tree-children' }, children.map((branch) => renderBranch(branch))))
+            : h('div', { className: 'cs-branch-section cs-first-branch' },
+              h('strong', null, '还没有支线'),
+              h('p', null, '选中回答中的一句话深入追问，或在这里开启新话题。'),
+              h(TopicControls, { inTree: true, key: current })),
+          h(MarkList, { sessionId: current, key: 'marks-' + current }),
           h(SkillOverview, { rootId, key: rootId })));
     }
 
@@ -1103,6 +1612,21 @@ function resolveRawAnchor({ candidate, renderedText, sourceText, sourceRef } = {
           if (typeof unsubscribe === 'function') unsubscribe();
         };
       }, []);
+      // "追问这条" in the side list reopens this toolbar for a saved mark.
+      React.useEffect(() => {
+        if (typeof window.addEventListener !== 'function') return undefined;
+        const open = (event) => {
+          const mark = event.detail?.mark;
+          if (!mark) return;
+          jumpToMark(mark, {
+            toolbar: true,
+            onSelect: (found) => setSelection(found),
+            onMiss: (reason) => setSelection({ status: 'rejected', reason }),
+          });
+        };
+        window.addEventListener(MARK_JUMP, open);
+        return () => window.removeEventListener(MARK_JUMP, open);
+      }, []);
       return h('div', {
         className: 'cs-ui',
         'data-conversation-structure': 'anchor-inspector',
@@ -1132,6 +1656,7 @@ function resolveRawAnchor({ candidate, renderedText, sourceText, sourceRef } = {
         },
       }, selection ? describe(selection) : '选中 AI 回答中的文字以检查锚点'),
       h(BranchControls, { selection, onClear: () => setSelection(null) }),
+      h(MarkControls, { selection }),
       h(TopicControls));
     }
 
@@ -1149,7 +1674,9 @@ function resolveRawAnchor({ candidate, renderedText, sourceText, sourceRef } = {
         ctx.slots.inject('shell.overlay', () => ctx.slots.register({
           name: 'shell.overlay', id: 'conversation-structure-tree', order: 90,
         }, TreePanel));
+        startMarkHighlighting();
       },
     };
   },
 });
+
